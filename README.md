@@ -137,3 +137,4 @@ git push -u origin main
 ```
 
 Each member works on a feature branch, opens a Pull Request to `main`, and gets at least one teammate review before merging. Never commit `.env` or `node_modules/`.
+Collaboration tested by Thoufiq.
