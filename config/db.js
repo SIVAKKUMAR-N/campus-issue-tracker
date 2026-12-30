@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 
 const READY_STATE_LABELS = {
@@ -18,7 +19,7 @@ function attachConnectionListeners() {
   });
 
   mongoose.connection.on('error', (err) => {
-    console.error('[DB] MongoDB connection error:', err.message);
+    console.error('[DB] MongoDB connection error:', err.name);
   });
 
   mongoose.connection.on('disconnected', () => {
@@ -30,19 +31,31 @@ async function connectDB() {
   const uri = process.env.MONGODB_URI;
 
   if (!uri || !uri.trim()) {
-    throw new Error('MONGODB_URI environment variable is not defined. Check your .env file.');
+    throw new Error(
+      'MONGODB_URI environment variable is not defined.'
+    );
   }
 
   attachConnectionListeners();
 
+  console.log('[DB] Connecting to MongoDB...');
+
   try {
     await mongoose.connect(uri.trim(), {
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 30000,
+      connectTimeoutMS: 30000,
     });
+
     return mongoose.connection;
+
   } catch (err) {
-    // Throw a clean error without exposing credentials in the URI
-    throw new Error(`Failed to connect to MongoDB: ${err.message}`);
+    const message = String(err.message || '')
+      .replace(/mongodb(?:\+srv)?:\/\/[^\s]+/gi, '[REDACTED]');
+
+    console.error('[DB] Error type:', err.name);
+    console.error('[DB] Error message:', message);
+
+    throw new Error('Failed to connect to MongoDB');
   }
 }
 
