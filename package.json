@@ -1,0 +1,33 @@
+{
+  "name": "campus-issue-tracker",
+  "version": "1.0.0",
+  "description": "Full-stack Campus Issue Tracker with Express, MongoDB, Socket.IO, and Docker",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "keywords": [
+    "campus",
+    "issue-tracker",
+    "express",
+    "mongodb",
+    "mongoose",
+    "socket.io",
+    "docker"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.9.5",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
