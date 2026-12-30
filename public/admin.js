@@ -17,6 +17,7 @@ async function apiRequest(endpoint, options = {}) {
     const response = await fetch(API + endpoint, {
         ...options,
         credentials: 'same-origin',
+        cache: 'no-store',
         headers: {
             'Content-Type': 'application/json',
             ...options.headers
@@ -28,6 +29,7 @@ async function apiRequest(endpoint, options = {}) {
     if (!response.ok) {
         if (response.status === 401 && isAdmin) {
             showLogin();
+
             loginError.textContent =
                 'Session expired. Please login again.';
         }
@@ -47,7 +49,17 @@ function showLogin() {
     loginPage.classList.remove('hidden');
 
     issuesTable.replaceChildren();
+
     document.getElementById('password').value = '';
+
+    document.getElementById('totalCount').textContent = '0';
+    document.getElementById('pendingCount').textContent = '0';
+    document.getElementById('progressCount').textContent = '0';
+    document.getElementById('resolvedCount').textContent = '0';
+
+    dashboardMessage.textContent = '';
+    searchInput.value = '';
+    statusFilter.value = 'All';
 }
 
 // Show Admin Dashboard
@@ -73,6 +85,13 @@ loginForm.addEventListener('submit', async (event) => {
         document.getElementById('password').value;
 
     loginError.textContent = '';
+
+    if (!username || !password) {
+        loginError.textContent =
+            'Username and password are required.';
+
+        return;
+    }
 
     try {
         await apiRequest('/auth/login', {
@@ -109,6 +128,24 @@ async function checkLogin() {
     }
 }
 
+// Verify Admin Session
+async function verifySession() {
+    if (!isAdmin) return false;
+
+    const session = await apiRequest('/auth/check');
+
+    if (!session.isAdmin) {
+        showLogin();
+
+        loginError.textContent =
+            'Session expired. Please login again.';
+
+        return false;
+    }
+
+    return isAdmin;
+}
+
 // Admin Logout
 document.getElementById('logoutBtn')
     .addEventListener('click', async () => {
@@ -125,6 +162,7 @@ document.getElementById('logoutBtn')
 
         } catch (error) {
             dashboardMessage.textContent = error.message;
+            dashboardMessage.style.color = 'red';
         }
     });
 
@@ -190,7 +228,10 @@ function renderIssues(issues) {
 
     if (issues.length === 0) {
         const row = document.createElement('tr');
-        const cell = createCell('No complaints found.');
+
+        const cell = createCell(
+            'No complaints found.'
+        );
 
         cell.colSpan = 7;
         cell.style.textAlign = 'center';
@@ -204,10 +245,21 @@ function renderIssues(issues) {
     issues.forEach(issue => {
         const row = document.createElement('tr');
 
-        row.appendChild(createCell(issue.studentName));
-        row.appendChild(createCell(issue.title));
-        row.appendChild(createCell(issue.description));
-        row.appendChild(createCell(issue.category));
+        row.appendChild(
+            createCell(issue.studentName)
+        );
+
+        row.appendChild(
+            createCell(issue.title)
+        );
+
+        row.appendChild(
+            createCell(issue.description)
+        );
+
+        row.appendChild(
+            createCell(issue.category)
+        );
 
         const date = issue.createdAt
             ? new Date(issue.createdAt).toLocaleString()
@@ -216,8 +268,11 @@ function renderIssues(issues) {
         row.appendChild(createCell(date));
 
         // Status Dropdown
-        const statusCell = document.createElement('td');
-        const select = document.createElement('select');
+        const statusCell =
+            document.createElement('td');
+
+        const select =
+            document.createElement('select');
 
         const statuses = [
             'Pending',
@@ -226,7 +281,8 @@ function renderIssues(issues) {
         ];
 
         statuses.forEach(status => {
-            const option = document.createElement('option');
+            const option =
+                document.createElement('option');
 
             option.value = status;
             option.textContent = status;
@@ -254,8 +310,11 @@ function renderIssues(issues) {
         row.appendChild(statusCell);
 
         // Delete Button
-        const actionCell = document.createElement('td');
-        const deleteButton = document.createElement('button');
+        const actionCell =
+            document.createElement('td');
+
+        const deleteButton =
+            document.createElement('button');
 
         deleteButton.textContent = 'Delete';
         deleteButton.className = 'delete-btn';
@@ -274,6 +333,10 @@ function renderIssues(issues) {
 // Update Complaint Status
 async function updateStatus(id, status) {
     try {
+        if (!await verifySession()) {
+            return false;
+        }
+
         await apiRequest(`/issues/${id}/status`, {
             method: 'PATCH',
             body: JSON.stringify({ status })
@@ -305,6 +368,10 @@ async function deleteIssue(id) {
     if (!confirmed) return;
 
     try {
+        if (!await verifySession()) {
+            return;
+        }
+
         await apiRequest(`/issues/${id}`, {
             method: 'DELETE'
         });
@@ -327,6 +394,10 @@ async function refreshDashboard() {
     if (!isAdmin) return;
 
     try {
+        if (!await verifySession()) {
+            return;
+        }
+
         await Promise.all([
             loadStats(),
             loadIssues()
@@ -360,30 +431,57 @@ document.getElementById('refreshBtn')
         refreshDashboard();
     });
 
+// Socket.IO Refresh Control
+let socketRefreshTimer;
+
+function scheduleSocketRefresh() {
+    if (!isAdmin) return;
+
+    clearTimeout(socketRefreshTimer);
+
+    socketRefreshTimer = setTimeout(() => {
+        refreshDashboard();
+    }, 500);
+}
+
 // Socket.IO Real-Time Updates
 if (typeof io === 'function') {
     const socket = io();
 
+    socket.on('connect', () => {
+        scheduleSocketRefresh();
+    });
+
     socket.on('issue:created', () => {
-        refreshDashboard();
+        scheduleSocketRefresh();
     });
 
     socket.on('issue:updated', () => {
-        refreshDashboard();
+        scheduleSocketRefresh();
     });
 
     socket.on('issue:deleted', () => {
-        refreshDashboard();
+        scheduleSocketRefresh();
     });
 
     socket.on('stats:updated', () => {
-        if (isAdmin) {
-            loadStats().catch(error => {
-                dashboardMessage.textContent = error.message;
-            });
-        }
+        scheduleSocketRefresh();
     });
 }
+
+// Automatic Session Verification
+setInterval(async () => {
+    if (!isAdmin) return;
+
+    try {
+        await verifySession();
+
+    } catch (error) {
+        console.error(
+            'Session verification failed.'
+        );
+    }
+}, 60000);
 
 // Initialize Admin Portal
 checkLogin();
